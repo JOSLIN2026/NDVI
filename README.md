@@ -1,200 +1,99 @@
-# NDVI Crop Health Viewer
+![NDVI Field Map · Sentinel-2 imagery and Google Earth Engine](.github/board.svg)
 
-A full-stack geospatial web application for selecting a farm area on a map and visualizing crop health using Sentinel-2 satellite imagery and NDVI from Google Earth Engine.
+[**Setup**](#local-setup) · [Map](frontend/src/App.jsx) · [NDVI code](backend/app/services/earth_engine.py) · [Joslin Joseph](https://github.com/JOSLIN2026)
 
-This project was built from scratch with:
+Draw a field boundary and see how much vegetation varies across it. The app uses Sentinel-2 imagery to colour the selected area and reports the image date, scene cloud cover, field area and the share of land in each vegetation band.
 
-- `FastAPI` for the backend API
-- `React + Vite` for the frontend
-- `Leaflet` and `leaflet-draw` for the map and area selection
-- `Google Earth Engine` for satellite imagery and NDVI processing
+## Read the map
 
-The app lets a user:
+The [Earth Engine service](backend/app/services/earth_engine.py) chooses the most recent overlapping scene since January 2023 with less than 20% scene cloud cover. It clips the image to your polygon and computes the normalized difference vegetation index (NDVI) from near-infrared (B8) and red (B4) reflectance.
 
-- open a map-based place picker
-- draw a rectangle, polygon, or freehand selection
-- save that area back to the main screen
-- request the latest low-cloud Sentinel-2 imagery
-- compute NDVI with `(B8 - B4) / (B8 + B4)`
-- show the result as a red/orange/green overlay
-- view zone-wide summary statistics for the selected area
+| Step | Calculation |
+| --- | --- |
+| Raw NDVI | `(B8 - B4) / (B8 + B4)` |
+| Displayed value | `(raw NDVI + 1) / 2`, limited to 0–1 |
 
-## What The App Does
+**The dashboard reports rescaled values.** For example, a raw NDVI of 0.40 appears as 0.70. The overlay is a colour gradient. The area summary groups the rescaled values into three bands.
 
-The frontend sends a user-selected region to the backend as a polygon in `[longitude, latitude]` coordinate order.
+| Colour | Displayed value | Dashboard label |
+| --- | --- | --- |
+| Red | Below 0.33 | Low health |
+| Orange | 0.33 to below 0.66 | Medium health |
+| Green | 0.66 and above | High health |
 
-The backend:
+Check the image date and cloud cover before comparing areas. A scene can pass the cloud filter while a small field is still obscured. These bands describe vegetation differences. They cannot establish why a patch looks different.
 
-1. Initializes Google Earth Engine
-2. Loads Sentinel-2 surface reflectance imagery
-3. Filters images by:
-   - selected area
-   - date range
-   - cloud cover
-4. Chooses the latest low-cloud image
-5. Computes NDVI:
+## Local setup
 
-```text
-NDVI = (B8 - B4) / (B8 + B4)
+Use Python 3.11 or newer, Node.js 18 or newer with npm, and a Google account with access to an Earth Engine project. Run the PowerShell examples from the repository root in two separate terminals.
+
+### 1. Prepare Earth Engine
+
+Choose a Google Cloud project, [enable the Earth Engine API](https://console.cloud.google.com/apis/library/earthengine.googleapis.com) and [register the project for Earth Engine](https://console.cloud.google.com/earth-engine/configuration). Keep the **project ID** for the next step.
+
+### 2. Start FastAPI
+
+In the first terminal, create the local environment and install the [backend dependencies](backend/requirements.txt).
+
+```powershell
+cd backend
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+earthengine authenticate
 ```
 
-6. Normalizes NDVI values into `0..1`
-7. Applies a color palette:
-   - `red` for lower vegetation health
-   - `orange` for medium vegetation health
-   - `green` for healthier vegetation
-8. Returns:
-   - an Earth Engine tile URL
-   - image date
-   - cloud cover
-   - area bounds
-   - NDVI min / max / mean
-   - zone-wide low / medium / high health distribution
+Finish the account sign-in. In `backend/.env`, set the project ID and the origin of the Vite server. The [example file](backend/.env.example) uses port 5174, so change it to **5173** for the commands below. Leave the service account fields blank for local user authentication.
 
-## Current Workflow
-
-The app currently uses a dedicated place-picker flow:
-
-1. Open the main app
-2. Click `Open place picker`
-3. Draw the region of interest
-4. Click `Save selected area`
-5. Back on the main screen, click `Generate NDVI`
-6. Review:
-   - map overlay
-   - date
-   - cloud cover
-   - area in hectares
-   - mean NDVI
-   - low / medium / high health split
-
-## Tech Stack
-
-### Frontend
-
-- React 18
-- Vite
-- Leaflet
-- React Leaflet
-- Leaflet Draw
-
-### Backend
-
-- Python
-- FastAPI
-- Google Earth Engine Python API
-- Pydantic Settings
-
-## Project Structure
-
-```text
-NDVI/
-|-- backend/
-|   |-- app/
-|   |   |-- config.py
-|   |   |-- main.py
-|   |   |-- schemas.py
-|   |   `-- services/
-|   |       `-- earth_engine.py
-|   |-- .env
-|   |-- .env.example
-|   |-- .venv/
-|   `-- requirements.txt
-|-- frontend/
-|   |-- src/
-|   |   |-- App.jsx
-|   |   |-- main.jsx
-|   |   `-- styles.css
-|   |-- .env
-|   |-- .env.example
-|   |-- node_modules/
-|   |-- index.html
-|   |-- package-lock.json
-|   |-- package.json
-|   `-- vite.config.js
-|-- .gitignore
-`-- README.md
+```dotenv
+EARTH_ENGINE_PROJECT=your-project-id
+EARTH_ENGINE_SERVICE_ACCOUNT=
+EARTH_ENGINE_PRIVATE_KEY_PATH=
+CORS_ORIGINS=["http://localhost:5173"]
 ```
 
-## Important Files
+Start the server and keep the terminal open.
 
-### Backend
-
-- [backend/app/main.py](C:\Users\DELL\OneDrive\ドキュメント\PROJECTS\NDVI\backend\app\main.py)
-  FastAPI app, routes, and CORS setup.
-
-- [backend/app/config.py](C:\Users\DELL\OneDrive\ドキュメント\PROJECTS\NDVI\backend\app\config.py)
-  Loads environment variables such as Earth Engine project and allowed CORS origins.
-
-- [backend/app/schemas.py](C:\Users\DELL\OneDrive\ドキュメント\PROJECTS\NDVI\backend\app\schemas.py)
-  Request and response models for polygon analysis and NDVI results.
-
-- [backend/app/services/earth_engine.py](C:\Users\DELL\OneDrive\ドキュメント\PROJECTS\NDVI\backend\app\services\earth_engine.py)
-  Google Earth Engine initialization, Sentinel-2 filtering, NDVI computation, and statistics.
-
-### Frontend
-
-- [frontend/src/App.jsx](C:\Users\DELL\OneDrive\ドキュメント\PROJECTS\NDVI\frontend\src\App.jsx)
-  Main UI, place picker modal, drawing logic, saved selection preview, API call, and results display.
-
-- [frontend/src/styles.css](C:\Users\DELL\OneDrive\ドキュメント\PROJECTS\NDVI\frontend\src\styles.css)
-  Layout, card styles, map modal, and selection UI styling.
-
-- [frontend/src/main.jsx](C:\Users\DELL\OneDrive\ドキュメント\PROJECTS\NDVI\frontend\src\main.jsx)
-  React entry point.
-
-## NDVI Logic
-
-Sentinel-2 bands used:
-
-- `B8` = Near Infrared
-- `B4` = Red
-
-Raw NDVI:
-
-```text
-(B8 - B4) / (B8 + B4)
+```powershell
+python -m uvicorn app.main:app --port 8000
 ```
 
-Normalization used in backend:
+Open the [health check](http://localhost:8000/api/health). A response of `{"status":"ok"}` confirms that FastAPI is running. The first map request tests Earth Engine access.
 
-```text
-(NDVI + 1) / 2
+### 3. Start the map
+
+In the second terminal, install the frontend and start Vite.
+
+```powershell
+cd frontend
+npm ci
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+npm run dev -- --port 5173 --strictPort
 ```
 
-This converts values from roughly `-1..1` into `0..1`, which makes visualization easier.
+The [frontend example](frontend/.env.example) sets `VITE_API_BASE_URL=http://localhost:8000`. If you already have a local `.env`, check that the URL matches your API server.
 
-Current visualization palette:
+### 4. Select a field
 
-```python
-["red", "orange", "green"]
-```
+1. Open [the local map](http://localhost:5173/) and choose **Open place picker**.
+2. Zoom to the field. Drag a rectangle, click polygon points or use brush mode to trace its outline.
+3. Choose **Save selected area**, then **Generate NDVI**.
+4. Compare the overlay with the reported minimum, maximum, mean and area in hectares.
 
-Current health grouping:
+## Developer reference
 
-- low: NDVI `< 0.33`
-- medium: NDVI `>= 0.33 and < 0.66`
-- high: NDVI `>= 0.66`
+| File | Responsibility |
+| --- | --- |
+| [Map and controls](frontend/src/App.jsx) | React, Leaflet, drawing tools and results |
+| [Frontend entry point](frontend/src/main.jsx) · [Styles](frontend/src/styles.css) | Rendering and layout |
+| [API routes](backend/app/main.py) · [Settings](backend/app/config.py) | FastAPI endpoints, environment and allowed origins |
+| [Request and response models](backend/app/schemas.py) | Coordinate validation and response structure |
+| [Earth Engine service](backend/app/services/earth_engine.py) | Image selection, tile URL, statistics and area calculations |
 
-## API Endpoints
+### API example
 
-### Health Check
-
-`GET /api/health`
-
-Response:
-
-```json
-{
-  "status": "ok"
-}
-```
-
-### NDVI Analysis
-
-`POST /api/ndvi`
-
-Request body:
+Send at least three `[longitude, latitude]` pairs to `POST /api/ndvi`. The backend closes the ring if needed.
 
 ```json
 {
@@ -207,286 +106,19 @@ Request body:
 }
 ```
 
-Example response:
-
-```json
-{
-  "tile_url": "https://earthengine.googleapis.com/map/...",
-  "acquisition_date": "2026-01-14",
-  "cloud_cover": 4.21,
-  "bounds": [
-    [77.5946, 12.9716],
-    [77.5954, 12.9716],
-    [77.5954, 12.9723],
-    [77.5946, 12.9723],
-    [77.5946, 12.9716]
-  ],
-  "stats": {
-    "min": 0.12,
-    "max": 0.84,
-    "mean": 0.53
-  },
-  "analysis": {
-    "area_hectares": 4.78,
-    "health_distribution": {
-      "low": {
-        "area_hectares": 0.62,
-        "percent": 13.0
-      },
-      "medium": {
-        "area_hectares": 2.44,
-        "percent": 51.0
-      },
-      "high": {
-        "area_hectares": 1.72,
-        "percent": 36.0
-      }
-    }
-  }
-}
-```
-
-## Prerequisites
-
-Install these first:
-
-1. Python 3.11 or newer
-2. Node.js 18 or newer
-3. A Google account with Earth Engine access
-4. A Google Cloud project registered for Earth Engine
-
-## Google Earth Engine Setup
-
-This project depends on a correctly configured Earth Engine project. All of the following are required.
-
-### Step 1: Create Or Choose A Google Cloud Project
-
-Use the Google Cloud Console project selector and choose a project you want to use for Earth Engine.
-
-Example from this project:
-
-- Project name: `NDVI`
-- Project ID: `atomic-kit-490906-g2`
-
-Important:
-
-- use the **Project ID**
-- not the display name
-
-### Step 2: Enable The Earth Engine API
-
-Open:
-
-[https://console.developers.google.com/apis/api/earthengine.googleapis.com/overview?project=YOUR_PROJECT_ID](https://console.developers.google.com/apis/api/earthengine.googleapis.com/overview?project=YOUR_PROJECT_ID)
-
-Then click `Enable`.
-
-### Step 3: Register The Project For Earth Engine
-
-Open:
-
-[https://console.cloud.google.com/earth-engine/configuration?project=YOUR_PROJECT_ID](https://console.cloud.google.com/earth-engine/configuration?project=YOUR_PROJECT_ID)
-
-Then register the project for Earth Engine use.
-
-For personal / educational / research use, this is often the `noncommercial` flow.
-
-### Step 4: Authenticate Locally
-
-After activating the backend virtual environment:
-
-```powershell
-earthengine authenticate
-```
-
-Follow the browser-based login flow.
-
-## Environment Variables
-
-### Backend `.env`
-
-Create [backend/.env](C:\Users\DELL\OneDrive\ドキュメント\PROJECTS\NDVI\backend\.env) with:
-
-```env
-EARTH_ENGINE_PROJECT=atomic-kit-490906-g2
-EARTH_ENGINE_SERVICE_ACCOUNT=
-EARTH_ENGINE_PRIVATE_KEY_PATH=
-CORS_ORIGINS=["http://localhost:5174"]
-```
-
-Notes:
-
-- `EARTH_ENGINE_PROJECT` is required for current Earth Engine initialization.
-- Leave service account fields blank for local user authentication.
-- Update `CORS_ORIGINS` if your frontend runs on another port.
-
-### Frontend `.env`
-
-Create [frontend/.env](C:\Users\DELL\OneDrive\ドキュメント\PROJECTS\NDVI\frontend\.env) with:
-
-```env
-VITE_API_BASE_URL=http://localhost:8001
-```
-
-## Local Setup
-
-### Backend Setup
-
-In PowerShell:
-
-```powershell
-cd C:\Users\DELL\OneDrive\ドキュメント\PROJECTS\NDVI\backend
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-Copy-Item .env.example .env
-```
-
-Then edit [backend/.env](C:\Users\DELL\OneDrive\ドキュメント\PROJECTS\NDVI\backend\.env) with your real values.
-
-### Frontend Setup
-
-In a second terminal:
-
-```powershell
-cd C:\Users\DELL\OneDrive\ドキュメント\PROJECTS\NDVI\frontend
-npm install
-Copy-Item .env.example .env
-```
-
-Then edit [frontend/.env](C:\Users\DELL\OneDrive\ドキュメント\PROJECTS\NDVI\frontend\.env) if needed.
-
-## Running The Project
-
-### Start Backend
-
-```powershell
-cd C:\Users\DELL\OneDrive\ドキュメント\PROJECTS\NDVI\backend
-.\.venv\Scripts\Activate.ps1
-python -m uvicorn app.main:app --port 8001
-```
-
-Backend health check:
-
-[http://127.0.0.1:8001/api/health](http://127.0.0.1:8001/api/health)
-
-### Start Frontend
-
-```powershell
-cd C:\Users\DELL\OneDrive\ドキュメント\PROJECTS\NDVI\frontend
-npm run dev
-```
-
-Vite will usually show a local URL such as:
-
-[http://localhost:5174/](http://localhost:5174/)
-
-## How To Use The App
-
-1. Start backend
-2. Start frontend
-3. Open the frontend URL
-4. Click `Open place picker`
-5. Choose one of:
-   - `Drag rectangle`
-   - `Click polygon points`
-   - `Enable brush mode`
-6. Draw the area
-7. Click `Save selected area`
-8. Back on the main page, click `Generate NDVI`
-9. Review the map overlay and statistics
+Use the [local API explorer](http://localhost:8000/docs) to try this request. The response includes `tile_url`, `bounds`, `acquisition_date`, `cloud_cover`, `stats` and `analysis`. Each group in `analysis.health_distribution` contains a percentage and an area in hectares.
 
 ## Troubleshooting
 
-### `Failed to fetch`
+| Symptom | What to check |
+| --- | --- |
+| Failed to fetch | Open the health check. Match the API port to `VITE_API_BASE_URL` and the browser origin to `CORS_ORIGINS`. Restart both servers after editing environment files. |
+| No project found | Use the project ID in `backend/.env` and authenticate with an account that can access it. |
+| API disabled or project unregistered | Check both steps in [Prepare Earth Engine](#1-prepare-earth-engine) for the same project. |
+| Port in use | Stop the conflicting process or choose another port and update its matching environment value. |
 
-Usually means the frontend cannot reach the backend.
+## Scope and next steps
 
-Check:
+The viewer uses a single scene with a scene-wide cloud filter. Pixel-level cloud masking, date selection, time-series comparisons and report exports are possible extensions.
 
-- backend is actually running
-- backend port matches frontend `.env`
-- CORS origin matches frontend port
-
-Verify backend:
-
-[http://127.0.0.1:8001/api/health](http://127.0.0.1:8001/api/health)
-
-### `ee.Initialize: no project found`
-
-Cause:
-
-- `EARTH_ENGINE_PROJECT` missing from backend `.env`
-
-Fix:
-
-```env
-EARTH_ENGINE_PROJECT=your-project-id
-```
-
-### `Google Earth Engine API has not been used ... or it is disabled`
-
-Cause:
-
-- Earth Engine API not enabled for the selected Google Cloud project
-
-Fix:
-
-Enable it in Google Cloud Console.
-
-### `Project ... is not registered to use Earth Engine`
-
-Cause:
-
-- The Google Cloud project exists and API is enabled, but it has not been registered/configured for Earth Engine
-
-Fix:
-
-Register it at:
-
-[https://console.cloud.google.com/earth-engine/configuration](https://console.cloud.google.com/earth-engine/configuration)
-
-### `type object 'Date' has no attribute 'now'`
-
-Cause:
-
-- Earlier backend code used an invalid Earth Engine Python API call
-
-Status:
-
-- fixed in the current code
-
-### Port Already In Use
-
-Error example:
-
-```text
-[WinError 10048] only one usage of each socket address ...
-```
-
-Fix:
-
-- stop the old process, or
-- run backend on another port such as `8001`, and
-- update [frontend/.env](C:\Users\DELL\OneDrive\ドキュメント\PROJECTS\NDVI\frontend\.env) accordingly
-
-## Current Known Limitations
-
-- No date picker yet
-- No historical time-series charts yet
-- No export to GeoTIFF or PDF report yet
-- Brush mode is best with a mouse; rectangle mode is easier on a touchpad
-- Statistics are summary-based, not per-pixel downloadable outputs
-
-## Suggested Next Improvements
-
-- Add a date selector for historical imagery
-- Add NDVI time-series charts
-- Add field name saving
-- Add export of analysis results
-- Add cloud masking beyond simple scene-level filtering
-- Add zonal classification and downloadable reports
-
-## License / Usage Note
-
-Sentinel-2 imagery access and Earth Engine usage are subject to Google Earth Engine terms and the source data provider terms. If you deploy this project publicly or commercially, verify licensing, quota, and Earth Engine eligibility for your use case.
+Review Earth Engine and imagery provider terms, quotas and eligibility before deployment. Keep local environment files and credentials out of Git.
